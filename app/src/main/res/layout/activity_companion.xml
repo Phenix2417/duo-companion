@@ -86,6 +86,17 @@
         android:textColor="#9AA0A6"
         android:textSize="12sp" />
 
+    <ImageView
+        android:id="@+id/shot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:adjustViewBounds="true"
+        android:contentDescription="Translated game screen"
+        android:maxHeight="420dp"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+
     <ScrollView
         android:id="@+id/scroll"
         android:layout_width="match_parent"

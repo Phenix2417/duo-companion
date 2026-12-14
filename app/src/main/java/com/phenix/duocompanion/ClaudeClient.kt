@@ -113,6 +113,40 @@ class ClaudeClient(private val prefs: Prefs) {
             )
         }
 
+    /** Translates OCR'd text blocks; returns one translation per block, same order. */
+    suspend fun translateBlocks(frame: Bitmap, blocks: List<String>, game: String, recent: List<String>): List<String> =
+        withContext(Dispatchers.IO) {
+            val system = """
+                You translate the text of a video game screen so it can be painted over the original text.
+                You get the screenshot and a numbered list of text blocks found by OCR. OCR can make mistakes: use the screenshot to read them correctly.
+                Translate each block naturally into ${lang()}. Keep each translation about as compact as the original so it fits in the same space.
+                If the game has an official localization in that language, use its names. Keep names consistent with the recent lines.
+                Leave a block unchanged if it should not be translated (logos, names of buttons like A/B, stats).
+                Reply with JSON only: {"t": ["translation of block 1", "translation of block 2", ...]} with exactly one entry per block, in order.
+            """.trimIndent()
+            val list = buildString {
+                if (game.isNotBlank()) append("Game: ").append(game).append('\n')
+                if (recent.isNotEmpty()) {
+                    append("Recent lines:\n"); recent.forEach { append("- ").append(it).append('\n') }
+                }
+                append("Blocks:\n")
+                blocks.forEachIndexed { i, b -> append(i + 1).append(". ").append(b).append('\n') }
+                append("JSON only.")
+            }
+            val body = JSONObject()
+                .put("model", prefs.translateModel)
+                .put("max_tokens", 2000)
+                .put("system", system)
+                .put("messages", JSONArray().put(
+                    JSONObject().put("role", "user").put("content", JSONArray().put(imageBlock(frame)).put(textBlock(list)))
+                ))
+            val out = textOf(post(body))
+            val s = out.indexOf('{'); val e = out.lastIndexOf('}')
+            val arr = (if (s >= 0 && e > s) runCatching { JSONObject(out.substring(s, e + 1)).getJSONArray("t") }.getOrNull() else null)
+                ?: throw IOException("Unexpected reply from the model")
+            List(blocks.size) { i -> if (i < arr.length()) arr.optString(i, blocks[i]) else blocks[i] }
+        }
+
     data class Detected(val game: String, val confidence: String)
 
     suspend fun detectGame(frame: Bitmap): Detected = withContext(Dispatchers.IO) {

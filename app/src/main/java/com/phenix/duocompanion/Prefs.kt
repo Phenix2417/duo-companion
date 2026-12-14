@@ -24,6 +24,11 @@ class Prefs(ctx: Context) {
         get() = str("targetLang", LANGUAGES[0])
         set(v) = put("targetLang", v)
 
+    /** 0 = picture (game screen with translated text painted in), 1 = text cards only */
+    var displayMode: Int
+        get() = sp.getInt("displayMode", 0)
+        set(v) = sp.edit().putInt("displayMode", v).apply()
+
     /** Language for Game info and Ask answers (translations use targetLang). */
     var guideLang: String
         get() = str("guideLang", "English")
@@ -74,6 +79,7 @@ class Prefs(ctx: Context) {
 
     companion object {
         val LANGUAGES = listOf("简体中文 (Simplified Chinese)", "繁體中文 (Traditional Chinese)", "English", "日本語 (Japanese)")
+        val DISPLAY_MODES = listOf("Picture: copy of the game screen with the text replaced", "Text only")
         val CROP_MODES = listOf("Whole top screen", "Bottom half (dialog boxes)", "Bottom third")
     }
 }

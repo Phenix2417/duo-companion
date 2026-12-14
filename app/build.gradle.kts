@@ -11,10 +11,11 @@ android {
         applicationId = "com.phenix.duocompanion"
         minSdk = 29
         targetSdk = 34
-        // CI passes -PversionCode=<100 + run number>; local builds use 4.
-        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 4
+        // CI passes -PversionCode=<100 + run number>; local builds use 5.
+        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 5
         versionCode = vc
         versionName = "0.$vc"
+        ndk { abiFilters += "arm64-v8a" } // the Duo is 64-bit ARM; keeps the APK small
     }
 
     // Fixed debug key so each new build installs over the old one.
@@ -44,4 +45,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

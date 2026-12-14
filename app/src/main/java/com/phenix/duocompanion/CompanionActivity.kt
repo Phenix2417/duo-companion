@@ -49,6 +49,13 @@ class CompanionActivity : AppCompatActivity() {
     private val recent = ArrayDeque<String>()
     private var afterCapture: (() -> Unit)? = null
     private var settingGameFromCode = false
+    private lateinit var shot: android.widget.ImageView
+    private var shotOriginal: Bitmap? = null
+    private var shotTranslated: Bitmap? = null
+    private var showingOriginal = false
+    private val blockCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 500
+    }
 
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -93,6 +100,12 @@ class CompanionActivity : AppCompatActivity() {
         autoSwitch = findViewById(R.id.autoSwitch)
         askEdit = findViewById(R.id.askEdit)
         includeScreen = findViewById(R.id.includeScreen)
+        shot = findViewById(R.id.shot)
+        shot.setOnClickListener {
+            showingOriginal = !showingOriginal
+            shot.setImageBitmap(if (showingOriginal) shotOriginal else shotTranslated)
+            setStatus(if (showingOriginal) "Showing original (tap picture to switch)" else "Showing translation (tap picture to switch)")
+        }
 
         gameEdit.setText(prefs.gameName)
         gameEdit.doAfterTextChanged {
@@ -171,6 +184,7 @@ class CompanionActivity : AppCompatActivity() {
         CaptureService.instance?.latestFrame()?.let { Frames.crop(it, prefs.cropMode) }
 
     private fun translateNow(fromAuto: Boolean) {
+        if (prefs.displayMode == 0) { translatePicture(fromAuto); return }
         if (busy) return
         val frame = currentFrame()
         if (frame == null) { setStatus("No picture yet — is the game on the top screen?"); return }
@@ -205,6 +219,59 @@ class CompanionActivity : AppCompatActivity() {
         }
     }
 
+    private fun norm(t: String) = t.lowercase().replace(Regex("\\s+"), " ").trim()
+
+    /** Copy of the top screen with the text replaced by the translation. */
+    private fun translatePicture(fromAuto: Boolean) {
+        if (busy) return
+        val full = currentFullFrame()
+        if (full == null) { setStatus("No picture yet — is the game on the top screen?"); return }
+        busy = true
+        setStatus(if (fromAuto) "Auto: reading new text…" else "Reading text…")
+        lifecycleScope.launch {
+            try {
+                val blocks = Ocr.read(full, prefs.cropMode)
+                if (blocks.isEmpty()) {
+                    setStatus(if (fromAuto) "Auto: watching…" else "No text found on screen")
+                    return@launch
+                }
+                val key = blocks.joinToString("\n") { it.text }
+                if (fromAuto && key == lastOriginal) { setStatus("Auto: watching…"); return@launch }
+
+                // Only pay for text we haven't translated before (menus, HUD labels repeat a lot).
+                val missing = blocks.map { it.text }.filter { blockCache[norm(it)] == null }.distinct()
+                if (missing.isNotEmpty()) {
+                    setStatus("Translating ${missing.size} text block(s)…")
+                    val tr = claude.translateBlocks(full, missing, gameEdit.text.toString(), recent.toList())
+                    missing.forEachIndexed { i, s -> blockCache[norm(s)] = tr[i] }
+                }
+                val pairs = blocks.map { it to (blockCache[norm(it.text)] ?: it.text) }
+                val out = Overlay.render(full, pairs)
+                shotOriginal = full
+                shotTranslated = out
+                showingOriginal = false
+                shot.setImageBitmap(out)
+                shot.visibility = View.VISIBLE
+                findViewById<View>(R.id.emptyHint)?.visibility = View.GONE
+
+                lastOriginal = key
+                val changedPairs = pairs.filter { it.second != it.first.text }
+                if (changedPairs.isNotEmpty()) {
+                    val joinedT = changedPairs.joinToString("\n") { it.second }
+                    val joinedO = changedPairs.joinToString("\n") { it.first.text }
+                    addCard("Screen text", joinedT, joinedO, big = false)
+                    recent.addLast("${joinedO.take(120)} → ${joinedT.take(120)}")
+                    while (recent.size > 4) recent.removeFirst()
+                }
+                setStatus(if (fromAuto) "Auto: watching…" else "Done — tap the picture to see the original")
+            } catch (e: Exception) {
+                setStatus("Error: ${e.message}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     /** Sets the title from code; auto = true means later detections may replace it. */
     private fun setGame(title: String, auto: Boolean) {
         val changed = !title.equals(gameEdit.text.toString().trim(), ignoreCase = true)
@@ -212,7 +279,7 @@ class CompanionActivity : AppCompatActivity() {
         gameEdit.setText(title)
         settingGameFromCode = false
         prefs.gameAuto = auto
-        if (changed) { recent.clear(); lastOriginal = "" } // new game: forget old dialog context
+        if (changed) { recent.clear(); lastOriginal = ""; blockCache.clear() } // new game: forget old dialog context
     }
 
     private fun detectGame() {

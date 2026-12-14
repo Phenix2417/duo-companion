@@ -25,6 +25,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var lang: Spinner
     private lateinit var guideLang: Spinner
     private lateinit var crop: Spinner
+    private lateinit var display: Spinner
     private lateinit var interval: EditText
     private lateinit var tModel: EditText
     private lateinit var gModel: EditText
@@ -43,6 +44,9 @@ class MainActivity : AppCompatActivity() {
         lang = findViewById(R.id.lang)
         guideLang = findViewById(R.id.guideLang)
         crop = findViewById(R.id.crop)
+        display = findViewById(R.id.display)
+        display.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.DISPLAY_MODES)
+        display.setSelection(prefs.displayMode.coerceIn(0, Prefs.DISPLAY_MODES.size - 1))
         interval = findViewById(R.id.interval)
         tModel = findViewById(R.id.translateModel)
         gModel = findViewById(R.id.guideModel)
@@ -89,6 +93,7 @@ class MainActivity : AppCompatActivity() {
         prefs.targetLang = Prefs.LANGUAGES[lang.selectedItemPosition.coerceAtLeast(0)]
         prefs.guideLang = Prefs.LANGUAGES[guideLang.selectedItemPosition.coerceAtLeast(0)]
         prefs.cropMode = crop.selectedItemPosition.coerceAtLeast(0)
+        prefs.displayMode = display.selectedItemPosition.coerceAtLeast(0)
         prefs.autoIntervalSec = interval.text.toString().toIntOrNull() ?: 4
         prefs.translateModel = tModel.text.toString()
         prefs.guideModel = gModel.text.toString()
