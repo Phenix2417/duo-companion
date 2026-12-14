@@ -101,47 +101,82 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- Translation tab: the translated screen copy and the translation history -->
-        <LinearLayout
+        <!-- Translation tab: the translated screen copy fills it; history behind a button -->
+        <FrameLayout
             android:id="@+id/translatePane"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:paddingTop="6dp">
+            android:paddingTop="4dp">
 
-            <ImageView
-                android:id="@+id/shot"
+            <FrameLayout
+                android:id="@+id/shotFrame"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
-                android:adjustViewBounds="true"
-                android:contentDescription="Translated game screen"
-                android:maxHeight="420dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+                android:layout_height="match_parent"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/shot"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="Translated game screen"
+                    android:scaleType="fitCenter" />
+
+                <!-- invisible, selectable copies of the text, laid over each box -->
+                <FrameLayout
+                    android:id="@+id/shotTexts"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
 
             <ScrollView
                 android:id="@+id/scroll"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
+                android:layout_height="match_parent">
 
                 <LinearLayout
                     android:id="@+id/feed"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:orientation="vertical"
+                    android:paddingBottom="48dp">
 
                     <TextView
                         android:id="@+id/emptyHint"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:padding="16dp"
-                        android:text="Translations show up here. Newest on top."
+                        android:text="Translations show up here."
                         android:textColor="#6F757C" />
                 </LinearLayout>
             </ScrollView>
-        </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnOriginal"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="4dp"
+                    android:alpha="0.9"
+                    android:text="Original"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btnHistory"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="4dp"
+                    android:alpha="0.9"
+                    android:text="History"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
 
         <!-- Game info tab: questions and answers as chat bubbles -->
         <ScrollView

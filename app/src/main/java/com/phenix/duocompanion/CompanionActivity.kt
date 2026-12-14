@@ -56,6 +56,8 @@ class CompanionActivity : AppCompatActivity() {
     private var shotOriginal: Bitmap? = null
     private var shotTranslated: Bitmap? = null
     private var showingOriginal = false
+    private var historyOpen = false
+    private var shotPairs: List<Pair<Ocr.Block, String>> = emptyList()
     private val blockCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 500
     }
@@ -105,6 +107,10 @@ class CompanionActivity : AppCompatActivity() {
         includeScreen = findViewById(R.id.includeScreen)
         shot = findViewById(R.id.shot)
         chat = findViewById(R.id.chat)
+        findViewById<Button>(R.id.btnHistory).setOnClickListener {
+            historyOpen = !historyOpen
+            layoutTranslatePane()
+        }
         chatScroll = findViewById(R.id.chatScroll)
         tabs = findViewById(R.id.tabs)
         tabs.addTab(tabs.newTab().setText("Translation"))
@@ -119,10 +125,14 @@ class CompanionActivity : AppCompatActivity() {
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
             override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
         })
-        shot.setOnClickListener {
+        findViewById<Button>(R.id.btnOriginal).setOnClickListener {
             showingOriginal = !showingOriginal
             shot.setImageBitmap(if (showingOriginal) shotOriginal else shotTranslated)
-            setStatus(if (showingOriginal) "Showing original (tap picture to switch)" else "Showing translation (tap picture to switch)")
+            buildShotTexts()
+            layoutTranslatePane()
+        }
+        findViewById<View>(R.id.shotTexts).addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
+            if (r - l != or_ - ol || b - t != ob - ot) shot.post { buildShotTexts() }
         }
 
         gameEdit.setText(prefs.gameName)
@@ -269,7 +279,9 @@ class CompanionActivity : AppCompatActivity() {
                 shotTranslated = out
                 showingOriginal = false
                 shot.setImageBitmap(out)
-                shot.visibility = View.VISIBLE
+                shotPairs = pairs
+                historyOpen = false
+                shot.post { buildShotTexts() }
                 findViewById<View>(R.id.emptyHint)?.visibility = View.GONE
 
                 lastOriginal = key
@@ -281,7 +293,8 @@ class CompanionActivity : AppCompatActivity() {
                     recent.addLast("${joinedO.take(120)} → ${joinedT.take(120)}")
                     while (recent.size > 4) recent.removeFirst()
                 }
-                setStatus(if (fromAuto) "Auto: watching…" else "Done — tap the picture to see the original")
+                layoutTranslatePane()
+                setStatus(if (fromAuto) "Auto: watching…" else "Done — long-press text to select it")
             } catch (e: Exception) {
                 setStatus("Error: ${e.message}")
             } finally {
@@ -407,6 +420,57 @@ class CompanionActivity : AppCompatActivity() {
                 busy = false
                 scrollChatToEnd()
             }
+        }
+    }
+
+    /** The screen copy fills the tab; the History button swaps it for the list of past translations. */
+    private fun layoutTranslatePane() {
+        val hasShot = shotTranslated != null && prefs.displayMode == 0
+        val showShot = hasShot && !historyOpen
+        findViewById<View>(R.id.shotFrame).visibility = if (showShot) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btnOriginal).apply {
+            visibility = if (showShot) View.VISIBLE else View.GONE
+            text = if (showingOriginal) "Translated" else "Original"
+        }
+        scroll.visibility = if (showShot) View.GONE else View.VISIBLE
+        findViewById<Button>(R.id.btnHistory).apply {
+            visibility = if (hasShot) View.VISIBLE else View.GONE
+            text = if (historyOpen) "Back to screen" else "History"
+        }
+    }
+
+    /**
+     * Lays an invisible, selectable copy of each text block exactly over its box on the
+     * picture, so a long press selects the words (the translation, or the original
+     * when the original picture is shown) and they can be copied.
+     */
+    private fun buildShotTexts() {
+        val layer = findViewById<android.widget.FrameLayout>(R.id.shotTexts)
+        layer.removeAllViews()
+        val bmp = shotTranslated ?: return
+        val w = layer.width.toFloat(); val h = layer.height.toFloat()
+        if (w <= 0 || h <= 0) return
+        val scale = minOf(w / bmp.width, h / bmp.height)
+        val dx = (w - bmp.width * scale) / 2f
+        val dy = (h - bmp.height * scale) / 2f
+        for ((b, t) in shotPairs) {
+            val text = if (showingOriginal || t.isBlank()) b.text else t
+            val tv = TextView(this).apply {
+                this.text = text
+                setTextColor(android.graphics.Color.TRANSPARENT)
+                highlightColor = 0x668AB4F8
+                setTextIsSelectable(true)
+                includeFontPadding = false
+                setPadding(0, 0, 0, 0)
+                setAutoSizeTextTypeUniformWithConfiguration(4, 48, 1, TypedValue.COMPLEX_UNIT_SP)
+            }
+            val lp = android.widget.FrameLayout.LayoutParams(
+                maxOf(1, (b.box.width() * scale).toInt()), maxOf(1, (b.box.height() * scale).toInt())
+            ).apply {
+                leftMargin = (dx + b.box.left * scale).toInt()
+                topMargin = (dy + b.box.top * scale).toInt()
+            }
+            layer.addView(tv, lp)
         }
     }
 
