@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("app.cash.paparazzi") // renders screen previews on the computer (gradle recordPaparazziDebug)
 }
 
 android {
@@ -11,8 +12,8 @@ android {
         applicationId = "com.phenix.duocompanion"
         minSdk = 29
         targetSdk = 34
-        // CI passes -PversionCode=<100 + run number>; local builds use 11.
-        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 11
+        // CI passes -PversionCode=<100 + run number>; local builds use 12.
+        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 12
         versionCode = vc
         versionName = "0.$vc"
         ndk { abiFilters += "arm64-v8a" } // the Duo is 64-bit ARM; keeps the APK small
@@ -46,4 +47,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    testImplementation("junit:junit:4.13.2")
 }

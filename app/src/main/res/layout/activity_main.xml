@@ -76,9 +76,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="4dp" />
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnPickEmu"
-            style="@style/Widget.Material3.Button.TonalButton"
+            style="@style/Duo.Button.Tonal"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Choose emulator" />
@@ -130,23 +130,23 @@
                 android:layout_weight="1"
                 android:textColor="#9AA0A6"
                 android:textSize="12sp" />
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnUpdate"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/Duo.Button.Tonal"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Check now" />
         </LinearLayout>
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSave"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Duo.Button.Outlined"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
             android:text="Save" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnStart"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

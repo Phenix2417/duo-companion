@@ -130,7 +130,7 @@ class CompanionActivity : AppCompatActivity() {
             override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
                 val guide = tab.position == 1
                 findViewById<View>(R.id.translatePane).visibility = if (guide) View.GONE else View.VISIBLE
-                chatScroll.visibility = if (guide) View.VISIBLE else View.GONE
+                findViewById<View>(R.id.guidePane).visibility = if (guide) View.VISIBLE else View.GONE
                 if (guide) scrollChatToEnd()
             }
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
@@ -483,26 +483,8 @@ class CompanionActivity : AppCompatActivity() {
     /** Which part of the frame to show: the read area, or just around the text, shaped like the pane. */
     private fun displayRegion(full: Bitmap): android.graphics.Rect {
         val top = when (prefs.cropMode) { 1 -> full.height / 2; 2 -> full.height * 2 / 3; else -> 0 }
-        val whole = android.graphics.Rect(0, top, full.width, full.height)
-        val blocks = shotPairs.map { it.first }
-        if (!prefs.zoomToText || blocks.isEmpty()) return whole
-        val u = android.graphics.Rect(blocks[0].box)
-        blocks.forEach { u.union(it.box) }
-        val m = (maxOf(u.width(), u.height()) * 0.08f).toInt() + 12
-        u.inset(-m, -m)
-        val pw = zoom.width.coerceAtLeast(1); val ph = zoom.height.coerceAtLeast(1)
-        val shape = pw.toFloat() / ph
-        if (u.width().toFloat() / u.height() < shape) {
-            val nw = (u.height() * shape).toInt(); val cx = u.centerX(); u.left = cx - nw / 2; u.right = u.left + nw
-        } else {
-            val nh = (u.width() / shape).toInt(); val cy = u.centerY(); u.top = cy - nh / 2; u.bottom = u.top + nh
-        }
-        if (u.left < 0) u.offset(-u.left, 0)
-        if (u.right > full.width) u.offset(full.width - u.right, 0)
-        if (u.top < 0) u.offset(0, -u.top)
-        if (u.bottom > full.height) u.offset(0, full.height - u.bottom)
-        if (!u.intersect(0, 0, full.width, full.height)) return whole
-        return u
+        return Frames.displayRegion(full.width, full.height, top, shotPairs.map { it.first.box },
+            prefs.zoomToText, zoom.width, zoom.height)
     }
 
     /** Shows the current picture (translated or original) cut to the display region, with its selectable texts. */
@@ -553,7 +535,7 @@ class CompanionActivity : AppCompatActivity() {
     private fun setFullscreen(on: Boolean) {
         prefs.picFullscreen = on
         val v = if (on) View.GONE else View.VISIBLE
-        for (id in intArrayOf(R.id.topBar, R.id.gameRow, R.id.status, R.id.tabs, R.id.askBar)) findViewById<View>(id).visibility = v
+        for (id in intArrayOf(R.id.topBar, R.id.tabRow)) findViewById<View>(id).visibility = v
         if (on) tabs.getTabAt(0)?.select()
         val ctl = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
         if (on) {

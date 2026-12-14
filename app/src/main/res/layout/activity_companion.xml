@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom screen. The Translation tab is almost all picture; the game title and the Ask box live in the Game info tab. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:paddingStart="8dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="4dp">
 
     <LinearLayout
         android:id="@+id/topBar"
@@ -13,8 +17,9 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTranslate"
+            style="@style/Duo.Button"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -24,21 +29,21 @@
             android:id="@+id/autoSwitch"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
             android:text="Auto" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnGuide"
-            style="@style/Widget.Material3.Button.TonalButton"
+            style="@style/Duo.Button.Tonal"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="Game info" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSettings"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Duo.Button.Text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minWidth="48dp"
@@ -46,69 +51,50 @@
             android:textSize="20sp" />
     </LinearLayout>
 
+    <!-- tabs, with the status line beside them -->
     <LinearLayout
-        android:id="@+id/gameRow"
+        android:id="@+id/tabRow"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="40dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <EditText
-            android:id="@+id/gameEdit"
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            app:tabGravity="start"
+            app:tabIndicatorFullWidth="false"
+            app:tabMode="scrollable"
+            app:tabPaddingEnd="14dp"
+            app:tabPaddingStart="14dp"
+            app:tabTextAppearance="@style/TabText" />
+
+        <TextView
+            android:id="@+id/status"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="Game title (auto-detected)"
-            android:imeOptions="actionDone"
-            android:inputType="text"
-            android:singleLine="true"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btnClearGame"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="40dp"
-            android:text="✕" />
-
-        <Button
-            android:id="@+id/btnDetect"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Detect" />
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:paddingStart="8dp"
+            android:textColor="#9AA0A6"
+            android:textSize="12sp" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/status"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="2dp"
-        android:paddingBottom="6dp"
-        android:textColor="#9AA0A6"
-        android:textSize="12sp" />
-
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabs"
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:background="@android:color/transparent"
-        app:tabIndicatorFullWidth="false"
-        app:tabMode="fixed"
-        app:tabTextAppearance="@style/TabText" />
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- Translation tab: the translated screen copy fills it; history behind a button -->
+        <!-- Translation tab: the screen copy fills it; history behind a button -->
         <com.phenix.duocompanion.ZoomLayout
             android:id="@+id/translatePane"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:paddingTop="4dp">
+            android:paddingTop="2dp">
 
             <FrameLayout
                 android:id="@+id/shotFrame"
@@ -158,96 +144,138 @@
                 android:layout_gravity="bottom|end"
                 android:orientation="horizontal">
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFsTranslate"
                     style="@style/PicButton"
                     android:text="Translate"
                     android:visibility="gone" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnZoomText"
                     style="@style/PicButton"
                     android:text="Whole screen"
                     android:visibility="gone" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnOriginal"
                     style="@style/PicButton"
                     android:text="Original"
                     android:visibility="gone" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnHistory"
                     style="@style/PicButton"
                     android:text="History"
                     android:visibility="gone" />
 
-                <Button
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnFull"
                     style="@style/PicButton"
                     android:text="⛶"
                     android:visibility="gone" />
-
             </LinearLayout>
         </com.phenix.duocompanion.ZoomLayout>
 
-        <!-- Game info tab: questions and answers as chat bubbles -->
-        <ScrollView
-            android:id="@+id/chatScroll"
+        <!-- Game info tab: the game, the chat, the Ask box -->
+        <LinearLayout
+            android:id="@+id/guidePane"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:orientation="vertical"
             android:visibility="gone">
 
             <LinearLayout
-                android:id="@+id/chat"
+                android:id="@+id/gameRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="12dp"
-                android:paddingBottom="12dp">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/chatHint"
+                <EditText
+                    android:id="@+id/gameEdit"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="Game title (auto-detected)"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:singleLine="true"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnClearGame"
+                    style="@style/Duo.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="40dp"
+                    android:text="✕" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnDetect"
+                    style="@style/Duo.Button.Tonal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Detect" />
+            </LinearLayout>
+
+            <ScrollView
+                android:id="@+id/chatScroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <LinearLayout
+                    android:id="@+id/chat"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:padding="16dp"
-                    android:text="Tap Game info, or ask anything about the game below."
-                    android:textColor="#6F757C" />
+                    android:orientation="vertical"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/chatHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:padding="16dp"
+                        android:text="Tap Game info, or ask anything about the game below."
+                        android:textColor="#6F757C" />
+                </LinearLayout>
+            </ScrollView>
+
+            <LinearLayout
+                android:id="@+id/askBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <CheckBox
+                    android:id="@+id/includeScreen"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="Screen"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/askEdit"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="Ask: how do I beat this boss?"
+                    android:imeOptions="actionSend"
+                    android:inputType="text"
+                    android:singleLine="true"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAsk"
+            style="@style/Duo.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Ask" />
             </LinearLayout>
-        </ScrollView>
+        </LinearLayout>
     </FrameLayout>
-
-    <LinearLayout
-        android:id="@+id/askBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <CheckBox
-            android:id="@+id/includeScreen"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:text="Screen"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/askEdit"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="Ask: how do I beat this boss?"
-            android:imeOptions="actionSend"
-            android:inputType="text"
-            android:singleLine="true"
-            android:textSize="14sp" />
-
-        <Button
-            android:id="@+id/btnAsk"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Ask" />
-    </LinearLayout>
 </LinearLayout>

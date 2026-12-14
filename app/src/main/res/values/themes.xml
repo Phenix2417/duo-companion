@@ -2,6 +2,24 @@
     <style name="Theme.Duo" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">#8AB4F8</item>
         <item name="colorOnPrimary">#0B1B33</item>
+        <item name="colorPrimaryContainer">#22406B</item>
+        <item name="colorOnPrimaryContainer">#D6E3FF</item>
+        <item name="colorSecondary">#8FDCC4</item>
+        <item name="colorOnSecondary">#00382D</item>
+        <item name="colorSecondaryContainer">#2B3A44</item>
+        <item name="colorOnSecondaryContainer">#DCE6F2</item>
+        <item name="colorTertiary">#8FDCC4</item>
+        <item name="colorOnTertiary">#00382D</item>
+        <item name="colorSurface">#121418</item>
+        <item name="colorOnSurface">#E3E3E3</item>
+        <item name="colorSurfaceVariant">#2A2F36</item>
+        <item name="colorOnSurfaceVariant">#C2C7CF</item>
+        <item name="colorOutline">#8C9199</item>
+        <item name="colorError">#FFB4AB</item>
+        <item name="materialButtonStyle">@style/Duo.Button</item>
+        <item name="android:colorBackground">#121418</item>
+        <item name="android:textColorPrimary">#E3E3E3</item>
+        <item name="android:textColorSecondary">#9AA0A6</item>
         <item name="android:windowBackground">#121418</item>
         <item name="android:statusBarColor">#121418</item>
         <item name="android:navigationBarColor">#121418</item>
