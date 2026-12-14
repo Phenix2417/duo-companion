@@ -30,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var emuLabel: TextView
     private lateinit var displaysInfo: TextView
     private lateinit var autoDetect: android.widget.CheckBox
+    private lateinit var autoUpdate: android.widget.CheckBox
+    private lateinit var updateRepo: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +48,13 @@ class MainActivity : AppCompatActivity() {
         displaysInfo = findViewById(R.id.displaysInfo)
         autoDetect = findViewById(R.id.autoDetect)
         autoDetect.isChecked = prefs.autoDetectGame
+        autoUpdate = findViewById(R.id.autoUpdate)
+        autoUpdate.isChecked = prefs.autoUpdate
+        updateRepo = findViewById(R.id.updateRepo)
+        updateRepo.setText(prefs.updateRepo)
+        val version = packageManager.getPackageInfo(packageName, 0)
+        findViewById<TextView>(R.id.versionInfo).text = "Version ${version.versionName} (build ${version.longVersionCode})"
+        findViewById<Button>(R.id.btnUpdate).setOnClickListener { save(); Updater.check(this, prefs, manual = true) }
 
         lang.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.LANGUAGES)
         crop.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.CROP_MODES)
@@ -68,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         val start = findViewById<Button>(R.id.btnStart)
         if (intent.getBooleanExtra(EXTRA_SETTINGS_ONLY, false)) start.visibility = View.GONE
         start.setOnClickListener { save(); startDuo() }
+        Updater.check(this, prefs, manual = false)
     }
 
     private fun save() {
@@ -78,6 +88,8 @@ class MainActivity : AppCompatActivity() {
         prefs.translateModel = tModel.text.toString()
         prefs.guideModel = gModel.text.toString()
         prefs.autoDetectGame = autoDetect.isChecked
+        prefs.autoUpdate = autoUpdate.isChecked
+        prefs.updateRepo = updateRepo.text.toString()
     }
 
     private fun refreshEmulator() {

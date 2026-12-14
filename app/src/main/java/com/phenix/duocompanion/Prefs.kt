@@ -46,6 +46,18 @@ class Prefs(ctx: Context) {
         get() = str("game", "")
         set(v) = put("game", v)
 
+    var updateRepo: String
+        get() = str("updateRepo", "Phenix2417/duo-companion")
+        set(v) = put("updateRepo", v.trim().removePrefix("https://github.com/").trim('/').ifEmpty { "Phenix2417/duo-companion" })
+
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("autoUpdate", true)
+        set(v) = sp.edit().putBoolean("autoUpdate", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = sp.getLong("lastUpdateCheck", 0L)
+        set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
+
     var autoDetectGame: Boolean
         get() = sp.getBoolean("autoDetectGame", true)
         set(v) = sp.edit().putBoolean("autoDetectGame", v).apply()

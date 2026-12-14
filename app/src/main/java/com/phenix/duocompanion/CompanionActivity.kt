@@ -122,6 +122,7 @@ class CompanionActivity : AppCompatActivity() {
             // Start reading the screen right away so the game can be detected automatically.
             if (savedInstanceState == null && prefs.autoDetectGame) withCapture { startGameWatcher() }
         }
+        lifecycleScope.launch { delay(8000); Updater.check(this@CompanionActivity, prefs, manual = false) }
     }
 
     /** Re-identifies the game every minute while the title is auto-filled. */

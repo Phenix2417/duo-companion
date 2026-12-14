@@ -23,21 +23,26 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
+      - name: Version number
+        run: echo "VC=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon -PversionCode=$VC
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk DuoCompanion.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DuoCompanion
+          name: DuoCompanion-${{ env.VC }}
           path: DuoCompanion.apk
 
-      - name: Publish to the "latest" release
+      # Each build is its own release; the app's updater reads "latest".
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Latest build
-          prerelease: true
+          tag_name: v${{ env.VC }}
+          name: Duo Companion 0.${{ env.VC }}
+          body: ${{ github.event.head_commit.message }}
+          make_latest: true
           files: DuoCompanion.apk

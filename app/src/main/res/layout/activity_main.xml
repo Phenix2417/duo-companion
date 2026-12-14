@@ -94,6 +94,38 @@
             android:textColor="#9AA0A6"
             android:textSize="12sp" />
 
+        <TextView style="@style/Label" android:text="App updates (GitHub repo)" />
+        <EditText
+            android:id="@+id/updateRepo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="owner/repo"
+            android:singleLine="true" />
+        <CheckBox
+            android:id="@+id/autoUpdate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Check for updates automatically" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView
+                android:id="@+id/versionInfo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#9AA0A6"
+                android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnUpdate"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Check now" />
+        </LinearLayout>
+
         <Button
             android:id="@+id/btnSave"
             style="@style/Widget.Material3.Button.OutlinedButton"
