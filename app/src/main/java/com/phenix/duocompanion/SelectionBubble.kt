@@ -97,6 +97,9 @@ class SelectionBubble(
         }
     }
 
+    /** True while something is selected and the bubble is up. */
+    val isOpen: Boolean get() = popup != null
+
     fun hide() {
         watch?.cancel(); watch = null
         lookupJob?.cancel()

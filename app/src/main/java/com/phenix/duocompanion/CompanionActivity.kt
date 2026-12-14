@@ -60,6 +60,10 @@ class CompanionActivity : AppCompatActivity() {
     private var shotPairs: List<Pair<Ocr.Block, String>> = emptyList()
     private var shotRegion = android.graphics.Rect()
     private lateinit var zoom: ZoomLayout
+    /** true: the picture shows the top screen live; false: a translated picture is pinned until the screen changes */
+    private var live = true
+    private var pinnedSig: IntArray? = null
+    private var lastLiveFrame: Bitmap? = null
     private lateinit var selBubble: SelectionBubble
     private val blockCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 500
@@ -180,6 +184,7 @@ class CompanionActivity : AppCompatActivity() {
             if (savedInstanceState == null && prefs.autoDetectGame) withCapture { startGameWatcher() }
         }
         lifecycleScope.launch { delay(8000); Updater.check(this@CompanionActivity, prefs, manual = false) }
+        startPreview()
     }
 
     /** Re-identifies the game every minute while the title is auto-filled. */
@@ -301,6 +306,8 @@ class CompanionActivity : AppCompatActivity() {
                 shotTranslated = out
                 showingOriginal = false
                 shotPairs = pairs
+                live = false
+                pinnedSig = Frames.signature(Frames.crop(full, prefs.cropMode))
                 historyOpen = false
                 zoom.reset()
                 if (prefs.picFullscreen) setFullscreen(true)
@@ -448,15 +455,17 @@ class CompanionActivity : AppCompatActivity() {
 
     /** The screen copy fills the tab; the History button swaps it for the list of past translations. */
     private fun layoutTranslatePane() {
-        val hasShot = shotTranslated != null && prefs.displayMode == 0
+        val hasShot = prefs.displayMode == 0 &&
+            ((!live && shotTranslated != null) || (live && CaptureService.instance?.ready == true))
         val showShot = hasShot && !historyOpen
+        val pinned = showShot && !live
         findViewById<View>(R.id.shotFrame).visibility = if (showShot) View.VISIBLE else View.GONE
         findViewById<Button>(R.id.btnOriginal).apply {
-            visibility = if (showShot) View.VISIBLE else View.GONE
+            visibility = if (pinned) View.VISIBLE else View.GONE
             text = if (showingOriginal) "Translated" else "Original"
         }
         findViewById<Button>(R.id.btnZoomText).apply {
-            visibility = if (showShot) View.VISIBLE else View.GONE
+            visibility = if (pinned) View.VISIBLE else View.GONE
             text = if (prefs.zoomToText) "Whole screen" else "Zoom to text"
         }
         findViewById<Button>(R.id.btnFull).apply {
@@ -498,6 +507,7 @@ class CompanionActivity : AppCompatActivity() {
 
     /** Shows the current picture (translated or original) cut to the display region, with its selectable texts. */
     private fun refreshShot() {
+        if (live) return
         val full = shotOriginal ?: return
         val out = shotTranslated ?: return
         val r = displayRegion(full)
@@ -505,6 +515,38 @@ class CompanionActivity : AppCompatActivity() {
         val src = if (showingOriginal) full else out
         shot.setImageBitmap(Bitmap.createBitmap(src, r.left, r.top, r.width(), r.height()))
         buildShotTexts()
+    }
+
+    /**
+     * Live preview: the Translation tab shows the top screen as it is (5 times a second).
+     * A translated picture stays up until the screen changes, then the live view returns
+     * (not while text in it is selected).
+     */
+    private fun startPreview() {
+        lifecycleScope.launch {
+            var wasShowing = false
+            while (isActive) {
+                delay(200)
+                if (prefs.displayMode != 0) continue
+                val f = currentFullFrame() ?: continue
+                if (!live) {
+                    val sig = pinnedSig
+                    val changed = sig != null && Frames.diff(Frames.signature(Frames.crop(f, prefs.cropMode)), sig) > 8.0
+                    if (!changed || selBubble.isOpen || showingOriginal) continue
+                    live = true
+                    zoom.reset()
+                    lastLiveFrame = null
+                }
+                val visible = tabs.selectedTabPosition == 0 && !historyOpen
+                if (!wasShowing || !visible) { layoutTranslatePane(); wasShowing = visible }
+                if (!visible || f === lastLiveFrame) continue
+                lastLiveFrame = f
+                val top = when (prefs.cropMode) { 1 -> f.height / 2; 2 -> f.height * 2 / 3; else -> 0 }
+                shotRegion = android.graphics.Rect(0, top, f.width, f.height)
+                shot.setImageBitmap(if (top == 0) f else Bitmap.createBitmap(f, 0, top, f.width, f.height - top))
+                findViewById<android.widget.FrameLayout>(R.id.shotTexts).removeAllViews()
+            }
+        }
     }
 
     /** The picture fills the whole bottom screen: controls and system bars hidden. */
