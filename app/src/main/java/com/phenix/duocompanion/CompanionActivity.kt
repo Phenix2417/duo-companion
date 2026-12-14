@@ -1,0 +1,292 @@
+package com.phenix.duocompanion
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Typeface
+import android.media.projection.MediaProjectionManager
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/** Runs on the bottom screen: translations, game info and Q&A. */
+class CompanionActivity : AppCompatActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var claude: ClaudeClient
+
+    private lateinit var feed: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var status: TextView
+    private lateinit var gameEdit: EditText
+    private lateinit var autoSwitch: MaterialSwitch
+    private lateinit var askEdit: EditText
+    private lateinit var includeScreen: CheckBox
+
+    private var busy = false
+    private var autoJob: Job? = null
+    private var lastOriginal = ""
+    private val recent = ArrayDeque<String>()
+    private var afterCapture: (() -> Unit)? = null
+
+    private val projectionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            val data = res.data
+            if (res.resultCode == RESULT_OK && data != null) {
+                val i = Intent(this, CaptureService::class.java)
+                    .putExtra(CaptureService.EXTRA_CODE, res.resultCode)
+                    .putExtra(CaptureService.EXTRA_DATA, data)
+                ContextCompat.startForegroundService(this, i)
+                lifecycleScope.launch {
+                    repeat(50) {
+                        if (CaptureService.instance?.ready == true) {
+                            delay(400) // let the first frame arrive
+                            afterCapture?.invoke()
+                            afterCapture = null
+                            return@launch
+                        }
+                        delay(100)
+                    }
+                    setStatus("Screen reading didn't start. Try again.")
+                    autoSwitch.isChecked = false
+                }
+            } else {
+                afterCapture = null
+                autoSwitch.isChecked = false
+                setStatus("Screen reading permission was declined")
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_companion)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        prefs = Prefs(this)
+        claude = ClaudeClient(prefs)
+
+        feed = findViewById(R.id.feed)
+        scroll = findViewById(R.id.scroll)
+        status = findViewById(R.id.status)
+        gameEdit = findViewById(R.id.gameEdit)
+        autoSwitch = findViewById(R.id.autoSwitch)
+        askEdit = findViewById(R.id.askEdit)
+        includeScreen = findViewById(R.id.includeScreen)
+
+        gameEdit.setText(prefs.gameName)
+        gameEdit.doAfterTextChanged { prefs.gameName = it?.toString().orEmpty() }
+
+        findViewById<Button>(R.id.btnTranslate).setOnClickListener {
+            withCapture { translateNow(fromAuto = false) }
+        }
+        autoSwitch.setOnCheckedChangeListener { _, on -> if (on) startAuto() else stopAuto() }
+        findViewById<Button>(R.id.btnGuide).setOnClickListener { gameGuide() }
+        findViewById<Button>(R.id.btnAsk).setOnClickListener { askQuestion() }
+        askEdit.setOnEditorActionListener { _, id, _ ->
+            if (id == EditorInfo.IME_ACTION_SEND) { askQuestion(); true } else false
+        }
+        findViewById<Button>(R.id.btnSettings).setOnClickListener {
+            startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_SETTINGS_ONLY, true))
+        }
+
+        setStatus(
+            if (prefs.apiKey.isBlank()) "Add your Anthropic API key in Settings (⚙) first"
+            else "Tap Translate, or turn on Auto"
+        )
+    }
+
+    private fun setStatus(s: String) { status.text = s }
+
+    private fun withCapture(action: () -> Unit) {
+        if (CaptureService.instance?.ready == true) { action(); return }
+        afterCapture = action
+        setStatus("Choose \"Entire screen\" in the next dialog")
+        val mpm = getSystemService(MediaProjectionManager::class.java)
+        projectionLauncher.launch(mpm.createScreenCaptureIntent())
+    }
+
+    private fun currentFrame(): Bitmap? =
+        CaptureService.instance?.latestFrame()?.let { Frames.crop(it, prefs.cropMode) }
+
+    private fun translateNow(fromAuto: Boolean) {
+        if (busy) return
+        val frame = currentFrame()
+        if (frame == null) { setStatus("No picture yet — is the game on the top screen?"); return }
+        busy = true
+        setStatus(if (fromAuto) "Auto: new text, translating…" else "Translating…")
+        lifecycleScope.launch {
+            try {
+                val t = claude.translate(frame, gameEdit.text.toString(), recent.toList())
+                if (t.game.isNotBlank() && gameEdit.text.isNullOrBlank()) gameEdit.setText(t.game)
+                when {
+                    !t.hasText || t.translation.isBlank() ->
+                        setStatus(if (fromAuto) "Auto: watching…" else "No text found on screen")
+                    fromAuto && t.original.isNotBlank() && t.original == lastOriginal ->
+                        setStatus("Auto: watching…")
+                    else -> {
+                        lastOriginal = t.original
+                        val title = t.speaker.ifBlank { "Translation" }
+                        addCard(title, t.translation, t.original, big = true)
+                        recent.addLast("${t.original.take(120)} → ${t.translation.take(120)}")
+                        while (recent.size > 4) recent.removeFirst()
+                        setStatus(if (fromAuto) "Auto: watching…" else "Done")
+                    }
+                }
+            } catch (e: Exception) {
+                setStatus("Error: ${e.message}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun startAuto() {
+        withCapture {
+            autoJob?.cancel()
+            setStatus("Auto: watching…")
+            autoJob = lifecycleScope.launch {
+                var prev: IntArray? = null
+                var lastSent: IntArray? = null
+                var lastCall = 0L
+                while (isActive) {
+                    delay(600)
+                    val f = currentFrame() ?: continue
+                    val sig = Frames.signature(f)
+                    // Wait until the picture has settled (typewriter text finished)
+                    // and differs from the last frame we translated.
+                    val stable = prev != null && Frames.diff(sig, prev) < 2.0
+                    val changed = Frames.diff(sig, lastSent) > 5.0
+                    prev = sig
+                    val now = System.currentTimeMillis()
+                    if (stable && changed && !busy && now - lastCall >= prefs.autoIntervalSec * 1000L) {
+                        lastSent = sig
+                        lastCall = now
+                        translateNow(fromAuto = true)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopAuto() {
+        autoJob?.cancel()
+        autoJob = null
+        if (!busy) setStatus("Auto off")
+    }
+
+    private fun gameGuide() {
+        val game = gameEdit.text.toString().trim()
+        val frame = if (CaptureService.instance?.ready == true) currentFullFrame() else null
+        if (game.isBlank() && frame == null) {
+            setStatus("Type the game's name, or tap Translate once so it can be detected")
+            return
+        }
+        runAsk(
+            "Game info",
+            "Give me a quick overview of this game (what it is, platform, year, roughly how long it takes) " +
+                "and the most useful tips. If the screenshot shows where I am, add specific advice for this part.",
+            game, frame
+        )
+    }
+
+    private fun askQuestion() {
+        val q = askEdit.text.toString().trim()
+        if (q.isEmpty()) return
+        askEdit.setText("")
+        val game = gameEdit.text.toString().trim()
+        if (includeScreen.isChecked) {
+            withCapture { runAsk("Q: $q", q, game, currentFullFrame()) }
+        } else {
+            runAsk("Q: $q", q, game, null)
+        }
+    }
+
+    private fun currentFullFrame(): Bitmap? = CaptureService.instance?.latestFrame()
+
+    private fun runAsk(title: String, question: String, game: String, frame: Bitmap?) {
+        if (busy) { setStatus("Still working on the last request…"); return }
+        busy = true
+        setStatus("Looking it up…")
+        lifecycleScope.launch {
+            try {
+                val a = claude.ask(question, game, frame)
+                addCard(title, a, null, big = false)
+                setStatus("Done")
+            } catch (e: Exception) {
+                setStatus("Error: ${e.message}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun addCard(title: String, body: String, original: String?, big: Boolean) {
+        val card = MaterialCardView(this).apply {
+            radius = dp(10).toFloat()
+            setCardBackgroundColor(0xFF1F2430.toInt())
+            strokeWidth = 0
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        col.addView(TextView(this).apply {
+            text = title
+            setTextColor(0xFF8AB4F8.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        col.addView(TextView(this).apply {
+            text = body
+            setTextColor(0xFFF1F1F1.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (big) 20f else 15f)
+            setLineSpacing(0f, 1.15f)
+            setTextIsSelectable(true)
+            setPadding(0, dp(4), 0, 0)
+        })
+        if (!original.isNullOrBlank()) {
+            col.addView(TextView(this).apply {
+                text = original
+                setTextColor(0xFF9AA0A6.toInt())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                setTextIsSelectable(true)
+                setPadding(0, dp(6), 0, 0)
+                gravity = Gravity.START
+            })
+        }
+        card.addView(col)
+        feed.addView(card, 0)
+        while (feed.childCount > 40) feed.removeViewAt(feed.childCount - 1)
+        scroll.post { scroll.smoothScrollTo(0, 0) }
+        findViewById<View>(R.id.emptyHint)?.visibility = View.GONE
+    }
+
+    override fun onDestroy() {
+        autoJob?.cancel()
+        if (isFinishing) stopService(Intent(this, CaptureService::class.java))
+        super.onDestroy()
+    }
+}

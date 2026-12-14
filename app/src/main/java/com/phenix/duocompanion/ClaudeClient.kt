@@ -1,0 +1,155 @@
+package com.phenix.duocompanion
+
+import android.graphics.Bitmap
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+class ClaudeClient(private val prefs: Prefs) {
+
+    data class Translation(
+        val hasText: Boolean,
+        val speaker: String,
+        val original: String,
+        val translation: String,
+        val game: String,
+    )
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .build()
+
+    private fun lang() = prefs.targetLang
+
+    private fun imageBlock(b: Bitmap): JSONObject {
+        val out = ByteArrayOutputStream()
+        b.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        val data = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        return JSONObject()
+            .put("type", "image")
+            .put("source", JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", data))
+    }
+
+    private fun textBlock(t: String) = JSONObject().put("type", "text").put("text", t)
+
+    private fun post(body: JSONObject): JSONObject {
+        if (prefs.apiKey.isBlank()) throw IOException("Add your Anthropic API key in Settings")
+        val req = Request.Builder()
+            .url("https://api.anthropic.com/v1/messages")
+            .header("x-api-key", prefs.apiKey)
+            .header("anthropic-version", "2023-06-01")
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.newCall(req).execute().use { r ->
+            val txt = r.body?.string().orEmpty()
+            if (!r.isSuccessful) {
+                val msg = runCatching { JSONObject(txt).getJSONObject("error").getString("message") }
+                    .getOrDefault(txt.take(300))
+                throw IOException("API ${r.code}: $msg")
+            }
+            return JSONObject(txt)
+        }
+    }
+
+    private fun textOf(resp: JSONObject): String {
+        val c = resp.optJSONArray("content") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until c.length()) {
+            val b = c.getJSONObject(i)
+            if (b.optString("type") == "text") sb.append(b.optString("text"))
+        }
+        return sb.toString().trim()
+    }
+
+    suspend fun translate(frame: Bitmap, game: String, recent: List<String>): Translation =
+        withContext(Dispatchers.IO) {
+            val system = """
+                You read screenshots of video games running in an emulator on a handheld.
+                Find the text the player needs to read: dialog boxes, subtitles, story text, menus, item or quest descriptions.
+                Ignore HUD numbers, scores and button prompts unless they matter.
+                Translate it naturally into ${lang()}. If the game has an official localization in that language, use its names for characters, places and items.
+                Keep names consistent with the recent lines you are given.
+                Reply with JSON only, no other text:
+                {"has_text": true/false, "speaker": "speaker name or empty", "original": "the text exactly as on screen", "translation": "your translation", "game": "best guess of the game's title, or empty"}
+            """.trimIndent()
+            val ctx = buildString {
+                if (game.isNotBlank()) append("Game: ").append(game).append('\n')
+                if (recent.isNotEmpty()) {
+                    append("Recent lines:\n")
+                    recent.forEach { append("- ").append(it).append('\n') }
+                }
+                append("Translate the text in this screenshot into ${lang()}. JSON only.")
+            }
+            val body = JSONObject()
+                .put("model", prefs.translateModel)
+                .put("max_tokens", 1200)
+                .put("system", system)
+                .put("messages", JSONArray().put(
+                    JSONObject().put("role", "user").put("content", JSONArray().put(imageBlock(frame)).put(textBlock(ctx)))
+                ))
+            val out = textOf(post(body))
+            val s = out.indexOf('{')
+            val e = out.lastIndexOf('}')
+            if (s < 0 || e <= s) return@withContext Translation(out.isNotBlank(), "", "", out, "")
+            val j = runCatching { JSONObject(out.substring(s, e + 1)) }.getOrNull()
+                ?: return@withContext Translation(true, "", "", out, "")
+            Translation(
+                j.optBoolean("has_text", true),
+                j.optString("speaker"),
+                j.optString("original"),
+                j.optString("translation"),
+                j.optString("game"),
+            )
+        }
+
+    /** Game info / strategy, with web search so answers come from real guides. */
+    suspend fun ask(question: String, game: String, frame: Bitmap?): String =
+        withContext(Dispatchers.IO) {
+            val system = """
+                You are a video game guide shown on the second screen of a dual-screen handheld while the player is playing.
+                Answer in ${lang()}.
+                Use web search to check walkthroughs, wikis and guides so the facts (locations, items, boss patterns, requirements) are right, and briefly name the sites you used.
+                If a screenshot is attached, work out where the player is and tailor the advice to that spot.
+                The screen is small: plain text only, no markdown symbols or tables, short paragraphs or numbered steps, about 250 words unless the player asks for more.
+                Avoid spoilers beyond what the question needs.
+            """.trimIndent()
+            val content = JSONArray()
+            if (frame != null) content.put(imageBlock(frame))
+            val q = buildString {
+                if (game.isNotBlank()) append("Game: ").append(game).append('\n')
+                append(question)
+            }
+            content.put(textBlock(q))
+            val messages = JSONArray().put(JSONObject().put("role", "user").put("content", content))
+            val tools = JSONArray().put(
+                JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", 5)
+            )
+            val answer = StringBuilder()
+            repeat(4) {
+                val body = JSONObject()
+                    .put("model", prefs.guideModel)
+                    .put("max_tokens", 2000)
+                    .put("system", system)
+                    .put("tools", tools)
+                    .put("messages", messages)
+                val resp = post(body)
+                answer.append(textOf(resp))
+                if (resp.optString("stop_reason") != "pause_turn") return@withContext answer.toString().trim()
+                // Long searches can pause; send the partial turn back so it continues.
+                messages.put(JSONObject().put("role", "assistant").put("content", resp.getJSONArray("content")))
+                answer.clear()
+            }
+            answer.toString().trim().ifEmpty { "No answer — try asking again." }
+        }
+}

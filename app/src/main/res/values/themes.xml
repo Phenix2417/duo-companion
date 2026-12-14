@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Duo" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#8AB4F8</item>
+        <item name="colorOnPrimary">#0B1B33</item>
+        <item name="android:windowBackground">#121418</item>
+        <item name="android:statusBarColor">#121418</item>
+        <item name="android:navigationBarColor">#121418</item>
+    </style>
+</resources>

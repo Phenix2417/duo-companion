@@ -1,0 +1,53 @@
+package com.phenix.duocompanion
+
+import android.content.Context
+
+class Prefs(ctx: Context) {
+    private val sp = ctx.applicationContext.getSharedPreferences("duo", Context.MODE_PRIVATE)
+
+    private fun str(k: String, d: String) = sp.getString(k, d) ?: d
+    private fun put(k: String, v: String) = sp.edit().putString(k, v).apply()
+
+    var apiKey: String
+        get() = str("apiKey", "")
+        set(v) = put("apiKey", v.trim())
+
+    var translateModel: String
+        get() = str("translateModel", "claude-haiku-5-5")
+        set(v) = put("translateModel", v.trim().ifEmpty { "claude-haiku-5-5" })
+
+    var guideModel: String
+        get() = str("guideModel", "claude-sonnet-5-5")
+        set(v) = put("guideModel", v.trim().ifEmpty { "claude-sonnet-5-5" })
+
+    var targetLang: String
+        get() = str("targetLang", LANGUAGES[0])
+        set(v) = put("targetLang", v)
+
+    /** 0 = whole screen, 1 = bottom half, 2 = bottom third */
+    var cropMode: Int
+        get() = sp.getInt("cropMode", 0)
+        set(v) = sp.edit().putInt("cropMode", v).apply()
+
+    /** Minimum seconds between automatic translations. */
+    var autoIntervalSec: Int
+        get() = sp.getInt("autoInterval", 4)
+        set(v) = sp.edit().putInt("autoInterval", v.coerceIn(1, 120)).apply()
+
+    var emulatorPackage: String
+        get() = str("emuPkg", "")
+        set(v) = put("emuPkg", v)
+
+    var emulatorLabel: String
+        get() = str("emuLabel", "")
+        set(v) = put("emuLabel", v)
+
+    var gameName: String
+        get() = str("game", "")
+        set(v) = put("game", v)
+
+    companion object {
+        val LANGUAGES = listOf("简体中文 (Simplified Chinese)", "繁體中文 (Traditional Chinese)", "English", "日本語 (Japanese)")
+        val CROP_MODES = listOf("Whole top screen", "Bottom half (dialog boxes)", "Bottom third")
+    }
+}
