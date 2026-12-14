@@ -147,6 +147,36 @@ class ClaudeClient(private val prefs: Prefs) {
             List(blocks.size) { i -> if (i < arr.length()) arr.optString(i, blocks[i]) else blocks[i] }
         }
 
+    data class Lookup(val head: String, val phonetic: String, val zh: String, val en: String)
+
+    /** A dictionary-style explanation of selected text (the selection bubble). */
+    suspend fun lookup(selected: String, context: String, game: String): Lookup = withContext(Dispatchers.IO) {
+        val system = """
+            You are the dictionary in a game companion app. The player selected some text and wants to understand it.
+            Explain it for a reader of ${lang()}, briefly, like a pocket dictionary.
+            - One English word: its dictionary form, IPA, part of speech and meanings in ${lang()} (e.g. "n. 剑；刀"), and a short English definition.
+            - An English phrase or sentence: a natural translation into ${lang()}, and a one-line English note on any idiom or game term (or empty).
+            - Chinese text: pinyin, its meaning, and the English original or an English translation.
+            Use the meaning that fits the context and the game.
+            Reply with JSON only: {"head": "...", "phonetic": "IPA or pinyin, or empty", "zh": "...", "en": "..."}
+        """.trimIndent()
+        val q = buildString {
+            if (game.isNotBlank()) append("Game: ").append(game).append('\n')
+            if (context.isNotBlank() && context.trim() != selected.trim()) append("Context: ").append(context).append('\n')
+            append("Selected: ").append(selected)
+        }
+        val body = JSONObject()
+            .put("model", prefs.translateModel)
+            .put("max_tokens", 500)
+            .put("system", system)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", q)))
+        val out = textOf(post(body))
+        val s = out.indexOf('{'); val e = out.lastIndexOf('}')
+        val j = if (s >= 0 && e > s) runCatching { JSONObject(out.substring(s, e + 1)) }.getOrNull() else null
+        if (j == null) Lookup(selected, "", out, "")
+        else Lookup(j.optString("head"), j.optString("phonetic"), j.optString("zh"), j.optString("en"))
+    }
+
     data class Detected(val game: String, val confidence: String)
 
     suspend fun detectGame(frame: Bitmap): Detected = withContext(Dispatchers.IO) {

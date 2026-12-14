@@ -58,6 +58,7 @@ class CompanionActivity : AppCompatActivity() {
     private var showingOriginal = false
     private var historyOpen = false
     private var shotPairs: List<Pair<Ocr.Block, String>> = emptyList()
+    private lateinit var selBubble: SelectionBubble
     private val blockCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 500
     }
@@ -97,6 +98,10 @@ class CompanionActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         prefs = Prefs(this)
         claude = ClaudeClient(prefs)
+        selBubble = SelectionBubble(this, claude, { gameEdit.text.toString() }) { sel ->
+            runAsk("What does \"$sel\" mean here?", "What does \"$sel\" mean in this game, at this point?",
+                gameEdit.text.toString(), currentFullFrame())
+        }
 
         feed = findViewById(R.id.feed)
         scroll = findViewById(R.id.scroll)
@@ -464,6 +469,7 @@ class CompanionActivity : AppCompatActivity() {
                 setPadding(0, 0, 0, 0)
                 setAutoSizeTextTypeUniformWithConfiguration(4, 48, 1, TypedValue.COMPLEX_UNIT_SP)
             }
+            selBubble.attach(tv) { "Original: ${b.text}\nTranslation: $t" }
             val lp = android.widget.FrameLayout.LayoutParams(
                 maxOf(1, (b.box.width() * scale).toInt()), maxOf(1, (b.box.height() * scale).toInt())
             ).apply {
@@ -499,6 +505,7 @@ class CompanionActivity : AppCompatActivity() {
             setTextIsSelectable(true)
             maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
         }
+        selBubble.attach(bubble)
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (mine) Gravity.END else Gravity.START
@@ -548,6 +555,7 @@ class CompanionActivity : AppCompatActivity() {
             setTypeface(typeface, Typeface.BOLD)
         })
         col.addView(TextView(this).apply {
+            selBubble.attach(this)
             text = body
             setTextColor(0xFFF1F1F1.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (big) 20f else 15f)
@@ -557,6 +565,7 @@ class CompanionActivity : AppCompatActivity() {
         })
         if (!original.isNullOrBlank()) {
             col.addView(TextView(this).apply {
+                selBubble.attach(this)
                 text = original
                 setTextColor(0xFF9AA0A6.toInt())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
@@ -573,6 +582,7 @@ class CompanionActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        selBubble.hide()
         autoJob?.cancel()
         watchJob?.cancel()
         if (isFinishing) stopService(Intent(this, CaptureService::class.java))
