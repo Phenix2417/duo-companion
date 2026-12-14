@@ -44,6 +44,7 @@ class CompanionActivity : AppCompatActivity() {
 
     private var busy = false
     private var autoJob: Job? = null
+    private var watchJob: Job? = null
     private var lastOriginal = ""
     private val recent = ArrayDeque<String>()
     private var afterCapture: (() -> Unit)? = null
@@ -61,6 +62,7 @@ class CompanionActivity : AppCompatActivity() {
                     repeat(50) {
                         if (CaptureService.instance?.ready == true) {
                             delay(400) // let the first frame arrive
+                            if (prefs.autoDetectGame) startGameWatcher()
                             afterCapture?.invoke()
                             afterCapture = null
                             return@launch
@@ -113,10 +115,45 @@ class CompanionActivity : AppCompatActivity() {
             startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_SETTINGS_ONLY, true))
         }
 
-        setStatus(
-            if (prefs.apiKey.isBlank()) "Add your Anthropic API key in Settings (⚙) first"
-            else "Tap Translate, or turn on Auto"
-        )
+        if (prefs.apiKey.isBlank()) {
+            setStatus("Add your Anthropic API key in Settings (⚙) first")
+        } else {
+            setStatus("Tap Translate, or turn on Auto")
+            // Start reading the screen right away so the game can be detected automatically.
+            if (savedInstanceState == null && prefs.autoDetectGame) withCapture { startGameWatcher() }
+        }
+    }
+
+    /** Re-identifies the game every minute while the title is auto-filled. */
+    private fun startGameWatcher() {
+        if (watchJob?.isActive == true) return
+        watchJob = lifecycleScope.launch {
+            delay(1500)
+            while (isActive) {
+                val canUpdate = prefs.gameAuto || gameEdit.text.isNullOrBlank()
+                if (prefs.autoDetectGame && canUpdate) {
+                    val f = currentFullFrame()
+                    if (f != null) {
+                        val d = runCatching { claude.detectGame(f) }.getOrNull()
+                        if (d != null) applyDetection(d, forced = false)
+                    }
+                }
+                delay(60_000)
+            }
+        }
+    }
+
+    private fun applyDetection(d: ClaudeClient.Detected, forced: Boolean): Boolean {
+        if (d.game.isBlank()) return false
+        val current = gameEdit.text.toString().trim()
+        val differs = !d.game.equals(current, ignoreCase = true)
+        val ok = forced || current.isEmpty() ||
+            (prefs.gameAuto && differs && !d.confidence.equals("low", ignoreCase = true))
+        if (ok && differs) {
+            setGame(d.game, auto = true)
+            if (!forced) setStatus("Game detected: ${d.game}")
+        }
+        return ok
     }
 
     private fun setStatus(s: String) { status.text = s }
@@ -189,7 +226,7 @@ class CompanionActivity : AppCompatActivity() {
                 if (d.game.isBlank()) {
                     setStatus("Couldn't tell which game this is. Try the title screen, or type it.")
                 } else {
-                    setGame(d.game, auto = true)
+                    applyDetection(d, forced = true)
                     setStatus("Detected: ${d.game} (${d.confidence.ifBlank { "?" }} confidence). Edit it if wrong.")
                 }
             } catch (e: Exception) {
@@ -328,6 +365,7 @@ class CompanionActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         autoJob?.cancel()
+        watchJob?.cancel()
         if (isFinishing) stopService(Intent(this, CaptureService::class.java))
         super.onDestroy()
     }

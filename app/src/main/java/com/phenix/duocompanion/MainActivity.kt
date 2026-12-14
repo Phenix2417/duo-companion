@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var gModel: EditText
     private lateinit var emuLabel: TextView
     private lateinit var displaysInfo: TextView
+    private lateinit var autoDetect: android.widget.CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +44,8 @@ class MainActivity : AppCompatActivity() {
         gModel = findViewById(R.id.guideModel)
         emuLabel = findViewById(R.id.emuLabel)
         displaysInfo = findViewById(R.id.displaysInfo)
+        autoDetect = findViewById(R.id.autoDetect)
+        autoDetect.isChecked = prefs.autoDetectGame
 
         lang.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.LANGUAGES)
         crop.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.CROP_MODES)
@@ -74,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         prefs.autoIntervalSec = interval.text.toString().toIntOrNull() ?: 4
         prefs.translateModel = tModel.text.toString()
         prefs.guideModel = gModel.text.toString()
+        prefs.autoDetectGame = autoDetect.isChecked
     }
 
     private fun refreshEmulator() {

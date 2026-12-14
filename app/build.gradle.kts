@@ -11,8 +11,8 @@ android {
         applicationId = "com.phenix.duocompanion"
         minSdk = 29
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
 
     // Fixed debug key so each new build installs over the old one.

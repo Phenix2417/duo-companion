@@ -51,6 +51,13 @@
             android:layout_height="wrap_content"
             android:inputType="number" />
 
+        <CheckBox
+            android:id="@+id/autoDetect"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Detect the game automatically (checks once a minute, under 1¢ per hour)" />
+
         <TextView style="@style/Label" android:text="Emulator for the top screen" />
         <TextView
             android:id="@+id/emuLabel"

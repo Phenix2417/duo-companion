@@ -46,6 +46,10 @@ class Prefs(ctx: Context) {
         get() = str("game", "")
         set(v) = put("game", v)
 
+    var autoDetectGame: Boolean
+        get() = sp.getBoolean("autoDetectGame", true)
+        set(v) = sp.edit().putBoolean("autoDetectGame", v).apply()
+
     /** true when the title was filled in automatically, not typed by the user */
     var gameAuto: Boolean
         get() = sp.getBoolean("gameAuto", true)
