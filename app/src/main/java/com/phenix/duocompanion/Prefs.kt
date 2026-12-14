@@ -24,6 +24,11 @@ class Prefs(ctx: Context) {
         get() = str("targetLang", LANGUAGES[0])
         set(v) = put("targetLang", v)
 
+    /** Language for Game info and Ask answers (translations use targetLang). */
+    var guideLang: String
+        get() = str("guideLang", "English")
+        set(v) = put("guideLang", v)
+
     /** 0 = whole screen, 1 = bottom half, 2 = bottom third */
     var cropMode: Int
         get() = sp.getInt("cropMode", 0)

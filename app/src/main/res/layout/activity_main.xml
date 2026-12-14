@@ -38,6 +38,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
+        <TextView style="@style/Label" android:text="Game info and Ask answers in" />
+        <Spinner
+            android:id="@+id/guideLang"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
         <TextView style="@style/Label" android:text="Part of the top screen to read" />
         <Spinner
             android:id="@+id/crop"

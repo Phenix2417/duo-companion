@@ -11,8 +11,8 @@ android {
         applicationId = "com.phenix.duocompanion"
         minSdk = 29
         targetSdk = 34
-        // CI passes -PversionCode=<100 + run number>; local builds use 3.
-        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 3
+        // CI passes -PversionCode=<100 + run number>; local builds use 4.
+        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 4
         versionCode = vc
         versionName = "0.$vc"
     }
