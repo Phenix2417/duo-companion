@@ -7,6 +7,7 @@
     android:padding="8dp">
 
     <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -46,6 +47,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/gameRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -102,7 +104,7 @@
         android:layout_weight="1">
 
         <!-- Translation tab: the translated screen copy fills it; history behind a button -->
-        <FrameLayout
+        <com.phenix.duocompanion.ZoomLayout
             android:id="@+id/translatePane"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -157,26 +159,37 @@
                 android:orientation="horizontal">
 
                 <Button
+                    android:id="@+id/btnFsTranslate"
+                    style="@style/PicButton"
+                    android:text="Translate"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btnZoomText"
+                    style="@style/PicButton"
+                    android:text="Whole screen"
+                    android:visibility="gone" />
+
+                <Button
                     android:id="@+id/btnOriginal"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_margin="4dp"
-                    android:alpha="0.9"
+                    style="@style/PicButton"
                     android:text="Original"
                     android:visibility="gone" />
 
                 <Button
                     android:id="@+id/btnHistory"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_margin="4dp"
-                    android:alpha="0.9"
+                    style="@style/PicButton"
                     android:text="History"
                     android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btnFull"
+                    style="@style/PicButton"
+                    android:text="⛶"
+                    android:visibility="gone" />
+
             </LinearLayout>
-        </FrameLayout>
+        </com.phenix.duocompanion.ZoomLayout>
 
         <!-- Game info tab: questions and answers as chat bubbles -->
         <ScrollView
@@ -206,6 +219,7 @@
     </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/askBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"

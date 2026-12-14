@@ -58,6 +58,8 @@ class CompanionActivity : AppCompatActivity() {
     private var showingOriginal = false
     private var historyOpen = false
     private var shotPairs: List<Pair<Ocr.Block, String>> = emptyList()
+    private var shotRegion = android.graphics.Rect()
+    private lateinit var zoom: ZoomLayout
     private lateinit var selBubble: SelectionBubble
     private val blockCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 500
@@ -130,14 +132,23 @@ class CompanionActivity : AppCompatActivity() {
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
             override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
         })
+        zoom = findViewById(R.id.translatePane)
+        zoom.target = findViewById(R.id.shotFrame)
         findViewById<Button>(R.id.btnOriginal).setOnClickListener {
             showingOriginal = !showingOriginal
-            shot.setImageBitmap(if (showingOriginal) shotOriginal else shotTranslated)
-            buildShotTexts()
+            refreshShot()
             layoutTranslatePane()
         }
+        findViewById<Button>(R.id.btnZoomText).setOnClickListener {
+            prefs.zoomToText = !prefs.zoomToText
+            zoom.reset()
+            refreshShot()
+            layoutTranslatePane()
+        }
+        findViewById<Button>(R.id.btnFull).setOnClickListener { setFullscreen(!prefs.picFullscreen) }
+        findViewById<Button>(R.id.btnFsTranslate).setOnClickListener { withCapture { translateNow(fromAuto = false) } }
         findViewById<View>(R.id.shotTexts).addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
-            if (r - l != or_ - ol || b - t != ob - ot) shot.post { buildShotTexts() }
+            if (r - l != or_ - ol || b - t != ob - ot) shot.post { refreshShot() }
         }
 
         gameEdit.setText(prefs.gameName)
@@ -203,7 +214,13 @@ class CompanionActivity : AppCompatActivity() {
         return ok
     }
 
-    private fun setStatus(s: String) { status.text = s }
+    private fun setStatus(s: String) {
+        status.text = s
+        // In full screen the status line is hidden: still show problems.
+        if (prefs.picFullscreen && (s.startsWith("Error") || s.startsWith("No "))) {
+            android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private fun withCapture(action: () -> Unit) {
         if (CaptureService.instance?.ready == true) { action(); return }
@@ -283,10 +300,11 @@ class CompanionActivity : AppCompatActivity() {
                 shotOriginal = full
                 shotTranslated = out
                 showingOriginal = false
-                shot.setImageBitmap(out)
                 shotPairs = pairs
                 historyOpen = false
-                shot.post { buildShotTexts() }
+                zoom.reset()
+                if (prefs.picFullscreen) setFullscreen(true)
+                shot.post { refreshShot() }
                 findViewById<View>(R.id.emptyHint)?.visibility = View.GONE
 
                 lastOriginal = key
@@ -437,11 +455,75 @@ class CompanionActivity : AppCompatActivity() {
             visibility = if (showShot) View.VISIBLE else View.GONE
             text = if (showingOriginal) "Translated" else "Original"
         }
+        findViewById<Button>(R.id.btnZoomText).apply {
+            visibility = if (showShot) View.VISIBLE else View.GONE
+            text = if (prefs.zoomToText) "Whole screen" else "Zoom to text"
+        }
+        findViewById<Button>(R.id.btnFull).apply {
+            visibility = if (showShot) View.VISIBLE else View.GONE
+            text = if (prefs.picFullscreen) "Exit full screen" else "⛶"
+        }
+        findViewById<Button>(R.id.btnFsTranslate).visibility = if (showShot && prefs.picFullscreen) View.VISIBLE else View.GONE
         scroll.visibility = if (showShot) View.GONE else View.VISIBLE
         findViewById<Button>(R.id.btnHistory).apply {
             visibility = if (hasShot) View.VISIBLE else View.GONE
             text = if (historyOpen) "Back to screen" else "History"
         }
+    }
+
+    /** Which part of the frame to show: the read area, or just around the text, shaped like the pane. */
+    private fun displayRegion(full: Bitmap): android.graphics.Rect {
+        val top = when (prefs.cropMode) { 1 -> full.height / 2; 2 -> full.height * 2 / 3; else -> 0 }
+        val whole = android.graphics.Rect(0, top, full.width, full.height)
+        val blocks = shotPairs.map { it.first }
+        if (!prefs.zoomToText || blocks.isEmpty()) return whole
+        val u = android.graphics.Rect(blocks[0].box)
+        blocks.forEach { u.union(it.box) }
+        val m = (maxOf(u.width(), u.height()) * 0.08f).toInt() + 12
+        u.inset(-m, -m)
+        val pw = zoom.width.coerceAtLeast(1); val ph = zoom.height.coerceAtLeast(1)
+        val shape = pw.toFloat() / ph
+        if (u.width().toFloat() / u.height() < shape) {
+            val nw = (u.height() * shape).toInt(); val cx = u.centerX(); u.left = cx - nw / 2; u.right = u.left + nw
+        } else {
+            val nh = (u.width() / shape).toInt(); val cy = u.centerY(); u.top = cy - nh / 2; u.bottom = u.top + nh
+        }
+        if (u.left < 0) u.offset(-u.left, 0)
+        if (u.right > full.width) u.offset(full.width - u.right, 0)
+        if (u.top < 0) u.offset(0, -u.top)
+        if (u.bottom > full.height) u.offset(0, full.height - u.bottom)
+        if (!u.intersect(0, 0, full.width, full.height)) return whole
+        return u
+    }
+
+    /** Shows the current picture (translated or original) cut to the display region, with its selectable texts. */
+    private fun refreshShot() {
+        val full = shotOriginal ?: return
+        val out = shotTranslated ?: return
+        val r = displayRegion(full)
+        shotRegion = r
+        val src = if (showingOriginal) full else out
+        shot.setImageBitmap(Bitmap.createBitmap(src, r.left, r.top, r.width(), r.height()))
+        buildShotTexts()
+    }
+
+    /** The picture fills the whole bottom screen: controls and system bars hidden. */
+    private fun setFullscreen(on: Boolean) {
+        prefs.picFullscreen = on
+        val v = if (on) View.GONE else View.VISIBLE
+        for (id in intArrayOf(R.id.topBar, R.id.gameRow, R.id.status, R.id.tabs, R.id.askBar)) findViewById<View>(id).visibility = v
+        if (on) tabs.getTabAt(0)?.select()
+        val ctl = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            ctl.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctl.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            findViewById<View>(android.R.id.content).let { (it.parent as? View)?.setPadding(0, 0, 0, 0) }
+        } else {
+            ctl.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        zoom.reset()
+        layoutTranslatePane()
+        zoom.post { refreshShot() }
     }
 
     /**
@@ -452,13 +534,15 @@ class CompanionActivity : AppCompatActivity() {
     private fun buildShotTexts() {
         val layer = findViewById<android.widget.FrameLayout>(R.id.shotTexts)
         layer.removeAllViews()
-        val bmp = shotTranslated ?: return
+        if (shotTranslated == null || shotRegion.isEmpty) return
         val w = layer.width.toFloat(); val h = layer.height.toFloat()
         if (w <= 0 || h <= 0) return
-        val scale = minOf(w / bmp.width, h / bmp.height)
-        val dx = (w - bmp.width * scale) / 2f
-        val dy = (h - bmp.height * scale) / 2f
+        val reg = shotRegion
+        val scale = minOf(w / reg.width(), h / reg.height())
+        val dx = (w - reg.width() * scale) / 2f - reg.left * scale
+        val dy = (h - reg.height() * scale) / 2f - reg.top * scale
         for ((b, t) in shotPairs) {
+            if (!android.graphics.Rect.intersects(b.box, reg)) continue
             val text = if (showingOriginal || t.isBlank()) b.text else t
             val tv = TextView(this).apply {
                 this.text = text

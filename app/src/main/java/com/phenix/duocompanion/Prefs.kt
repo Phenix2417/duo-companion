@@ -29,6 +29,16 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("displayMode", 0)
         set(v) = sp.edit().putInt("displayMode", v).apply()
 
+    /** Show only the part of the screen around the text, as big as it fits. */
+    var zoomToText: Boolean
+        get() = sp.getBoolean("zoomToText", true)
+        set(v) = sp.edit().putBoolean("zoomToText", v).apply()
+
+    /** The translated picture fills the whole bottom screen (controls hidden). */
+    var picFullscreen: Boolean
+        get() = sp.getBoolean("picFullscreen", false)
+        set(v) = sp.edit().putBoolean("picFullscreen", v).apply()
+
     /** Language for Game info and Ask answers (translations use targetLang). */
     var guideLang: String
         get() = str("guideLang", "English")
