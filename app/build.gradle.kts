@@ -11,8 +11,8 @@ android {
         applicationId = "com.phenix.duocompanion"
         minSdk = 29
         targetSdk = 34
-        // CI passes -PversionCode=<100 + run number>; local builds use 5.
-        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 5
+        // CI passes -PversionCode=<100 + run number>; local builds use 6.
+        val vc = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 6
         versionCode = vc
         versionName = "0.$vc"
         ndk { abiFilters += "arm64-v8a" } // the Duo is 64-bit ARM; keeps the APK small

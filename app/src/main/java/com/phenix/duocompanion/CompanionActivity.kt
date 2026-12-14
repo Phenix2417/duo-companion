@@ -50,6 +50,9 @@ class CompanionActivity : AppCompatActivity() {
     private var afterCapture: (() -> Unit)? = null
     private var settingGameFromCode = false
     private lateinit var shot: android.widget.ImageView
+    private lateinit var tabs: com.google.android.material.tabs.TabLayout
+    private lateinit var chat: LinearLayout
+    private lateinit var chatScroll: ScrollView
     private var shotOriginal: Bitmap? = null
     private var shotTranslated: Bitmap? = null
     private var showingOriginal = false
@@ -101,6 +104,21 @@ class CompanionActivity : AppCompatActivity() {
         askEdit = findViewById(R.id.askEdit)
         includeScreen = findViewById(R.id.includeScreen)
         shot = findViewById(R.id.shot)
+        chat = findViewById(R.id.chat)
+        chatScroll = findViewById(R.id.chatScroll)
+        tabs = findViewById(R.id.tabs)
+        tabs.addTab(tabs.newTab().setText("Translation"))
+        tabs.addTab(tabs.newTab().setText("Game info"))
+        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                val guide = tab.position == 1
+                findViewById<View>(R.id.translatePane).visibility = if (guide) View.GONE else View.VISIBLE
+                chatScroll.visibility = if (guide) View.VISIBLE else View.GONE
+                if (guide) scrollChatToEnd()
+            }
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
         shot.setOnClickListener {
             showingOriginal = !showingOriginal
             shot.setImageBitmap(if (showingOriginal) shotOriginal else shotTranslated)
@@ -347,7 +365,7 @@ class CompanionActivity : AppCompatActivity() {
             return
         }
         runAsk(
-            "Game info",
+            if (game.isBlank()) "Game info" else "Game info: $game",
             "Give me a quick overview of this game (what it is, platform, year, roughly how long it takes) " +
                 "and the most useful tips. If the screenshot shows where I am, add specific advice for this part.",
             game, frame
@@ -360,29 +378,88 @@ class CompanionActivity : AppCompatActivity() {
         askEdit.setText("")
         val game = gameEdit.text.toString().trim()
         if (includeScreen.isChecked) {
-            withCapture { runAsk("Q: $q", q, game, currentFullFrame()) }
+            withCapture { runAsk(q, q, game, currentFullFrame()) }
         } else {
-            runAsk("Q: $q", q, game, null)
+            runAsk(q, q, game, null)
         }
     }
 
     private fun currentFullFrame(): Bitmap? = CaptureService.instance?.latestFrame()
 
-    private fun runAsk(title: String, question: String, game: String, frame: Bitmap?) {
+    private fun runAsk(shown: String, question: String, game: String, frame: Bitmap?) {
         if (busy) { setStatus("Still working on the last request…"); return }
         busy = true
+        tabs.getTabAt(1)?.select()
+        addBubble(shown, mine = true)
+        val answer = addBubble("Looking it up…", mine = false, pending = true)
         setStatus("Looking it up…")
         lifecycleScope.launch {
             try {
                 val a = claude.ask(question, game, frame)
-                addCard(title, a, null, big = false)
+                answer.text = a
+                answer.setTextColor(0xFFDEE4E2.toInt())
+                answer.setTypeface(null, Typeface.NORMAL)
                 setStatus("Done")
             } catch (e: Exception) {
+                answer.text = "Couldn't get an answer: ${e.message}"
                 setStatus("Error: ${e.message}")
             } finally {
                 busy = false
+                scrollChatToEnd()
             }
         }
+    }
+
+    private fun scrollChatToEnd() = chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+
+    /**
+     * A chat bubble in the style of the Bible app's chat (.chat-line / .chat-bubble):
+     * the player's questions on the right, answers on the left beside an avatar,
+     * every corner rounded 16dp except the one by the speaker (4dp).
+     */
+    private fun addBubble(text: String, mine: Boolean, pending: Boolean = false): TextView {
+        findViewById<View>(R.id.chatHint)?.visibility = View.GONE
+        val r = dp(16).toFloat(); val k = dp(4).toFloat()
+        val corners = if (mine) floatArrayOf(r, r, k, k, r, r, r, r) else floatArrayOf(k, k, r, r, r, r, r, r)
+        val bubble = TextView(this).apply {
+            this.text = text
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadii = corners
+                setColor(if (mine) 0xFF2F6B45.toInt() else 0xFF252B2A.toInt())
+            }
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setLineSpacing(0f, 1.4f)
+            setTextColor(if (pending) 0xFF9AA0A6.toInt() else 0xFFDEE4E2.toInt())
+            if (pending) setTypeface(null, Typeface.ITALIC)
+            setTextIsSelectable(true)
+            maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+        }
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (mine) Gravity.END else Gravity.START
+            setPadding(dp(4), 0, dp(4), dp(10))
+        }
+        if (!mine) {
+            val avatar = TextView(this).apply {
+                this.text = "🎮"
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(0xFF33547D.toInt())
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(8) }
+            }
+            line.addView(avatar)
+        }
+        line.addView(bubble, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        chat.addView(line)
+        while (chat.childCount > 80) chat.removeViewAt(0)
+        scrollChatToEnd()
+        return bubble
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()

@@ -6,4 +6,8 @@
         <item name="android:textColor">#8AB4F8</item>
         <item name="android:textSize">13sp</item>
     </style>
+    <style name="TabText" parent="TextAppearance.Material3.TitleSmall">
+        <item name="textAllCaps">false</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
 </resources>
