@@ -47,6 +47,7 @@ class CompanionActivity : AppCompatActivity() {
     private var lastOriginal = ""
     private val recent = ArrayDeque<String>()
     private var afterCapture: (() -> Unit)? = null
+    private var settingGameFromCode = false
 
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -92,7 +93,12 @@ class CompanionActivity : AppCompatActivity() {
         includeScreen = findViewById(R.id.includeScreen)
 
         gameEdit.setText(prefs.gameName)
-        gameEdit.doAfterTextChanged { prefs.gameName = it?.toString().orEmpty() }
+        gameEdit.doAfterTextChanged {
+            prefs.gameName = it?.toString().orEmpty()
+            if (!settingGameFromCode) prefs.gameAuto = false // the user typed it: keep it
+        }
+        findViewById<Button>(R.id.btnClearGame).setOnClickListener { setGame("", auto = true); setStatus("Game title cleared") }
+        findViewById<Button>(R.id.btnDetect).setOnClickListener { withCapture { detectGame() } }
 
         findViewById<Button>(R.id.btnTranslate).setOnClickListener {
             withCapture { translateNow(fromAuto = false) }
@@ -135,7 +141,10 @@ class CompanionActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val t = claude.translate(frame, gameEdit.text.toString(), recent.toList())
-                if (t.game.isNotBlank() && gameEdit.text.isNullOrBlank()) gameEdit.setText(t.game)
+                val current = gameEdit.text.toString().trim()
+                if (t.game.isNotBlank() &&
+                    (current.isEmpty() || (prefs.gameAuto && !t.game.equals(current, ignoreCase = true)))
+                ) setGame(t.game, auto = true)
                 when {
                     !t.hasText || t.translation.isBlank() ->
                         setStatus(if (fromAuto) "Auto: watching…" else "No text found on screen")
@@ -149,6 +158,39 @@ class CompanionActivity : AppCompatActivity() {
                         while (recent.size > 4) recent.removeFirst()
                         setStatus(if (fromAuto) "Auto: watching…" else "Done")
                     }
+                }
+            } catch (e: Exception) {
+                setStatus("Error: ${e.message}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** Sets the title from code; auto = true means later detections may replace it. */
+    private fun setGame(title: String, auto: Boolean) {
+        val changed = !title.equals(gameEdit.text.toString().trim(), ignoreCase = true)
+        settingGameFromCode = true
+        gameEdit.setText(title)
+        settingGameFromCode = false
+        prefs.gameAuto = auto
+        if (changed) { recent.clear(); lastOriginal = "" } // new game: forget old dialog context
+    }
+
+    private fun detectGame() {
+        if (busy) return
+        val frame = currentFullFrame()
+        if (frame == null) { setStatus("No picture yet — is the game on the top screen?"); return }
+        busy = true
+        setStatus("Detecting game…")
+        lifecycleScope.launch {
+            try {
+                val d = claude.detectGame(frame)
+                if (d.game.isBlank()) {
+                    setStatus("Couldn't tell which game this is. Try the title screen, or type it.")
+                } else {
+                    setGame(d.game, auto = true)
+                    setStatus("Detected: ${d.game} (${d.confidence.ifBlank { "?" }} confidence). Edit it if wrong.")
                 }
             } catch (e: Exception) {
                 setStatus("Error: ${e.message}")

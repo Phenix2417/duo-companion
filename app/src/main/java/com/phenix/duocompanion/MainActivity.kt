@@ -117,6 +117,9 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Add your API key first", Toast.LENGTH_LONG).show()
             return
         }
+        // A title that was auto-detected belongs to the last session; start fresh.
+        if (prefs.gameAuto) prefs.gameName = ""
+
         val dm = getSystemService(DisplayManager::class.java)
         val secondary = dm.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
 

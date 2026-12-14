@@ -113,6 +113,27 @@ class ClaudeClient(private val prefs: Prefs) {
             )
         }
 
+    data class Detected(val game: String, val confidence: String)
+
+    suspend fun detectGame(frame: Bitmap): Detected = withContext(Dispatchers.IO) {
+        val system = """
+            You identify video games from emulator screenshots (title screens, gameplay, menus, maps).
+            Use art style, characters, fonts, HUD and any visible text.
+            Reply with JSON only: {"game": "official title with platform, or empty if you can't tell", "confidence": "high" | "medium" | "low"}
+        """.trimIndent()
+        val body = JSONObject()
+            .put("model", prefs.translateModel)
+            .put("max_tokens", 200)
+            .put("system", system)
+            .put("messages", JSONArray().put(
+                JSONObject().put("role", "user").put("content", JSONArray().put(imageBlock(frame)).put(textBlock("Which game is this? JSON only.")))
+            ))
+        val out = textOf(post(body))
+        val s = out.indexOf('{'); val e = out.lastIndexOf('}')
+        val j = if (s >= 0 && e > s) runCatching { JSONObject(out.substring(s, e + 1)) }.getOrNull() else null
+        Detected(j?.optString("game").orEmpty(), j?.optString("confidence").orEmpty())
+    }
+
     /** Game info / strategy, with web search so answers come from real guides. */
     suspend fun ask(question: String, game: String, frame: Bitmap?): String =
         withContext(Dispatchers.IO) {

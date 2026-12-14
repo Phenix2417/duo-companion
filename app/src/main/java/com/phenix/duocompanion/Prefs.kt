@@ -46,6 +46,11 @@ class Prefs(ctx: Context) {
         get() = str("game", "")
         set(v) = put("game", v)
 
+    /** true when the title was filled in automatically, not typed by the user */
+    var gameAuto: Boolean
+        get() = sp.getBoolean("gameAuto", true)
+        set(v) = sp.edit().putBoolean("gameAuto", v).apply()
+
     companion object {
         val LANGUAGES = listOf("简体中文 (Simplified Chinese)", "繁體中文 (Traditional Chinese)", "English", "日本語 (Japanese)")
         val CROP_MODES = listOf("Whole top screen", "Bottom half (dialog boxes)", "Bottom third")
