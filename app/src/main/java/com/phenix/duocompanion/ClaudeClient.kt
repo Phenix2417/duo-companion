@@ -147,6 +147,64 @@ class ClaudeClient(private val prefs: Prefs) {
             List(blocks.size) { i -> if (i < arr.length()) arr.optString(i, blocks[i]) else blocks[i] }
         }
 
+    /** Every map / area of the game and the missions in each, from walkthroughs and wikis (web search). */
+    suspend fun listMissions(game: String): List<Missions.GameMap> = withContext(Dispatchers.IO) {
+        val system = """
+            You build mission checklists for video games.
+            Use web search on walkthroughs and wikis for the game you are given.
+            List every map, area, region, level or chapter where missions happen, in the order the player reaches them,
+            and under each one every mission there: main story missions, side quests, sub-quests and optional tasks.
+            Write main missions first, then side ones marked with " (side)" at the end of the name.
+            Use the names as they appear in the English version of the game. Names only, no descriptions.
+            Reply with JSON only, nothing before or after it:
+            {"maps": [{"name": "map name", "missions": ["mission", "mission"]}]}
+        """.trimIndent()
+        val tools = JSONArray().put(JSONObject().put("type", "web_search_20250305").put("name", "web_search").put("max_uses", 6))
+        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", "Game: $game\nAll maps and all their missions. JSON only."))
+        val text = StringBuilder()
+        for (round in 0 until 4) {
+            val body = JSONObject()
+                .put("model", prefs.guideModel)
+                .put("max_tokens", 12000)
+                .put("system", system)
+                .put("tools", tools)
+                .put("messages", messages)
+            val resp = post(body)
+            text.append(textOf(resp))
+            if (resp.optString("stop_reason") != "pause_turn") break
+            // Long searches can pause; send the partial turn back so it continues.
+            messages.put(JSONObject().put("role", "assistant").put("content", resp.getJSONArray("content")))
+        }
+        val out = text.toString()
+        val s = out.indexOf("{\"maps\"").let { if (it >= 0) it else out.indexOf('{') }
+        val e = out.lastIndexOf('}')
+        if (s < 0 || e <= s) throw IOException("Couldn't find a mission list for this game")
+        val maps = runCatching { Missions.parse(JSONObject(out.substring(s, e + 1))) }.getOrNull()
+        if (maps.isNullOrEmpty()) throw IOException("Couldn't find a mission list for this game")
+        maps
+    }
+
+    /** Which of these maps is on screen right now ("" when it can't tell). */
+    suspend fun whereAmI(frame: Bitmap, game: String, maps: List<String>): String = withContext(Dispatchers.IO) {
+        val system = """
+            You look at a screenshot of a video game and say which map or area the player is in.
+            Choose only from the list you are given. Use place names on screen, the map screen, the scenery and other visual cues.
+            Reply with JSON only: {"map": "exact name from the list, or empty if you can't tell"}
+        """.trimIndent()
+        val q = "Game: $game\nMaps:\n" + maps.joinToString("\n") { "- $it" } + "\nWhich map is this? JSON only."
+        val body = JSONObject()
+            .put("model", prefs.translateModel)
+            .put("max_tokens", 100)
+            .put("system", system)
+            .put("messages", JSONArray().put(
+                JSONObject().put("role", "user").put("content", JSONArray().put(imageBlock(frame)).put(textBlock(q)))
+            ))
+        val out = textOf(post(body))
+        val s = out.indexOf('{'); val e = out.lastIndexOf('}')
+        val name = if (s >= 0 && e > s) runCatching { JSONObject(out.substring(s, e + 1)).optString("map") }.getOrDefault("") else ""
+        maps.firstOrNull { it.equals(name.trim(), ignoreCase = true) } ?: ""
+    }
+
     data class Lookup(val head: String, val phonetic: String, val zh: String, val en: String)
 
     /** A dictionary-style explanation of selected text (the selection bubble). */

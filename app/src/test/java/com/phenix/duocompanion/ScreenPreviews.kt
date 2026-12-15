@@ -147,4 +147,29 @@ class ScreenPreviews {
         bubble("Looking it up…", false)
         paparazzi.snapshot(root)
     }
+
+    @Test fun missions() {
+        val root = companion()
+        root.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).apply {
+            addTab(newTab().setText("Missions")); getTabAt(2)?.select()
+        }
+        root.findViewById<View>(R.id.translatePane).visibility = View.GONE
+        root.findViewById<View>(R.id.missionsPane).visibility = View.VISIBLE
+        root.findViewById<TextView>(R.id.status).text = "You are in Frostpeak Pass"
+        val maps = listOf(
+            Missions.GameMap("Willow Village", listOf("Talk to the Elder", "Find the lost cat (side)", "Deliver bread to the inn (side)")),
+            Missions.GameMap("Frostpeak Pass", listOf("Cross the frozen bridge", "Defeat the Ice Golem", "Rescue the trapped miner (side)", "Collect 5 frost lilies (side)")),
+            Missions.GameMap("Ice Cave", listOf("Find the Crystal Sword", "Open the sealed door")),
+            Missions.GameMap("Royal Castle", listOf("Report to the King", "Train with the guard captain (side)")),
+        )
+        val done = setOf("Willow Village|Talk to the Elder", "Willow Village|Find the lost cat (side)", "Frostpeak Pass|Cross the frozen bridge")
+        val st = MissionsView.State("Crystal Quest (SNES)", maps, done, "Frostpeak Pass", setOf("Frostpeak Pass", "Willow Village"))
+        MissionsView(root.context).render(root.findViewById(R.id.missionsList), root.findViewById(R.id.missionsTitle), st,
+            object : MissionsView.Actions {
+                override fun toggleMap(map: String) {}
+                override fun setDone(map: String, mission: String, on: Boolean) {}
+                override fun askAbout(map: String, mission: String) {}
+            })
+        paparazzi.snapshot(root)
+    }
 }

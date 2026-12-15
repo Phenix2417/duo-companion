@@ -65,6 +65,13 @@ class CompanionActivity : AppCompatActivity() {
     private var pinnedSig: IntArray? = null
     private var lastLiveFrame: Bitmap? = null
     private lateinit var selBubble: SelectionBubble
+    private lateinit var missions: Missions
+    private var missionMaps: List<Missions.GameMap>? = null
+    private var missionsGame = ""
+    private var currentMap = ""
+    private val expandedMaps = mutableSetOf<String>()
+    private var missionsLoading = false
+    private var missionsJob: Job? = null
     private val blockCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 500
     }
@@ -126,12 +133,28 @@ class CompanionActivity : AppCompatActivity() {
         tabs = findViewById(R.id.tabs)
         tabs.addTab(tabs.newTab().setText("Translation"))
         tabs.addTab(tabs.newTab().setText("Game info"))
+        tabs.addTab(tabs.newTab().setText("Missions"))
+        missions = Missions(this)
+        findViewById<Button>(R.id.btnWhere).setOnClickListener { withCapture { locateMap(manual = true) } }
+        findViewById<Button>(R.id.btnRefreshMissions).setOnClickListener { showMissions(refresh = true) }
         tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                val guide = tab.position == 1
-                findViewById<View>(R.id.translatePane).visibility = if (guide) View.GONE else View.VISIBLE
-                findViewById<View>(R.id.guidePane).visibility = if (guide) View.VISIBLE else View.GONE
-                if (guide) scrollChatToEnd()
+                val p = tab.position
+                findViewById<View>(R.id.translatePane).visibility = if (p == 0) View.VISIBLE else View.GONE
+                findViewById<View>(R.id.guidePane).visibility = if (p == 1) View.VISIBLE else View.GONE
+                findViewById<View>(R.id.missionsPane).visibility = if (p == 2) View.VISIBLE else View.GONE
+                if (p == 1) scrollChatToEnd()
+                if (p == 2) {
+                    showMissions(refresh = false)
+                    // While the list is open, check every minute which map the player is on.
+                    missionsJob?.cancel()
+                    missionsJob = lifecycleScope.launch {
+                        delay(1500)
+                        while (isActive) { locateMap(manual = false); delay(60_000) }
+                    }
+                } else {
+                    missionsJob?.cancel()
+                }
             }
             override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
             override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
@@ -340,7 +363,11 @@ class CompanionActivity : AppCompatActivity() {
         gameEdit.setText(title)
         settingGameFromCode = false
         prefs.gameAuto = auto
-        if (changed) { recent.clear(); lastOriginal = ""; blockCache.clear() } // new game: forget old dialog context
+        if (changed) {
+            recent.clear(); lastOriginal = ""; blockCache.clear()
+            missionMaps = null; currentMap = ""; expandedMaps.clear()
+            if (tabs.selectedTabPosition == 2) showMissions(refresh = false)
+        } // new game: forget old dialog context
     }
 
     private fun detectGame() {
@@ -588,6 +615,97 @@ class CompanionActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------- Missions ----------------
+
+    private fun showMissions(refresh: Boolean) {
+        val game = gameEdit.text.toString().trim()
+        val list = findViewById<LinearLayout>(R.id.missionsList)
+        val title = findViewById<TextView>(R.id.missionsTitle)
+        if (game.isEmpty()) {
+            title.text = "Missions"
+            list.removeAllViews()
+            list.addView(hint("Which game is this? Tap Detect or type the title in the Game info tab."))
+            return
+        }
+        if (!refresh && missionMaps != null && missionsGame == game) { renderMissions(); return }
+        val cached = if (refresh) null else missions.load(game)
+        if (cached != null) {
+            missionMaps = cached; missionsGame = game
+            if (expandedMaps.isEmpty()) cached.firstOrNull()?.let { expandedMaps.add(it.name) }
+            renderMissions(); return
+        }
+        if (missionsLoading) return
+        missionsLoading = true
+        title.text = game
+        list.removeAllViews()
+        list.addView(hint("Building the mission list for $game from guides and wikis… (about a minute, once per game)"))
+        lifecycleScope.launch {
+            try {
+                val maps = claude.listMissions(game)
+                missions.save(game, maps)
+                missionMaps = maps; missionsGame = game
+                expandedMaps.clear(); maps.firstOrNull()?.let { expandedMaps.add(it.name) }
+                if (gameEdit.text.toString().trim() == game) {
+                    renderMissions()
+                    if (CaptureService.instance?.ready == true) locateMap(manual = false)
+                }
+            } catch (e: Exception) {
+                list.removeAllViews()
+                list.addView(hint("Couldn't build the list: ${e.message}. Tap ↻ to try again."))
+            } finally {
+                missionsLoading = false
+            }
+        }
+    }
+
+    private fun hint(t: String) = TextView(this).apply {
+        text = t; setTextColor(0xFF9AA0A6.toInt()); setPadding(dp(16), dp(16), dp(16), dp(16)); gravity = Gravity.CENTER
+    }
+
+    private fun renderMissions() {
+        val maps = missionMaps ?: return
+        val game = missionsGame
+        val st = MissionsView.State(game, maps, missions.done(game), currentMap, expandedMaps)
+        val here = MissionsView(this).render(
+            findViewById(R.id.missionsList), findViewById(R.id.missionsTitle), st,
+            object : MissionsView.Actions {
+                override fun toggleMap(map: String) {
+                    if (!expandedMaps.remove(map)) expandedMaps.add(map)
+                    renderMissions()
+                }
+                override fun setDone(map: String, mission: String, on: Boolean) {
+                    missions.setDone(game, map, mission, on)
+                    findViewById<View>(R.id.missionsList).post { renderMissions() }
+                }
+                override fun askAbout(map: String, mission: String) {
+                    runAsk("How do I do \"$mission\" ($map)?", "How do I complete the mission \"$mission\" in $map? Where does it start and what are the steps?",
+                        game, null)
+                }
+            })
+        lastHereView = here
+    }
+
+    private var lastHereView: View? = null
+
+    /** Works out from the top screen which map the player is on, opens it and scrolls to it. */
+    private fun locateMap(manual: Boolean) {
+        val maps = missionMaps ?: return
+        val f = currentFullFrame() ?: run { if (manual) setStatus("No picture yet — is the game on the top screen?"); return }
+        if (manual) setStatus("Finding your map…")
+        lifecycleScope.launch {
+            val name = runCatching { claude.whereAmI(f, missionsGame, maps.map { it.name }) }.getOrDefault("")
+            if (name.isBlank()) { if (manual) setStatus("Couldn't tell which map this is"); return@launch }
+            val moved = name != currentMap
+            currentMap = name
+            expandedMaps.add(name)
+            renderMissions()
+            if (manual) setStatus("You are in $name")
+            if (moved || manual) findViewById<ScrollView>(R.id.missionsScroll).post {
+                lastHereView?.let { findViewById<ScrollView>(R.id.missionsScroll).smoothScrollTo(0, it.top - dp(6)) }
+            }
+        }
+    }
+
     private fun scrollChatToEnd() = chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
 
     /**
@@ -690,6 +808,7 @@ class CompanionActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        missionsJob?.cancel()
         selBubble.hide()
         autoJob?.cancel()
         watchJob?.cancel()
